@@ -61,6 +61,9 @@
 
 (package! super-save)
 
+;; --- org outline 侧栏 ---
+(package! org-sidebar)
+
 ;; --- agent-shell（ACP）---
 (package! acp)
 (package! shell-maker)

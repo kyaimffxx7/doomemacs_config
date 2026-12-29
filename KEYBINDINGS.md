@@ -266,6 +266,7 @@
 | `C-c t I` | `doom/toggle-indent-style` | 缩进风格 |
 | `C-c t v` | `visible-mode` | visible 模式 |
 | `C-c t r` | `read-only-mode` | 只读 |
+| `C-c t s` | `org-sidebar-tree-toggle` | 右侧 org 大纲侧栏（树视图） |
 
 ### `C-c v` — versioning（版本控制 / Magit）
 

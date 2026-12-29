@@ -57,6 +57,13 @@
 ;; change `org-directory'. It must be set before org loads!
 (setq org-directory "~/Orgs/")
 
+;; --- 让 Emacs 找到 npm -g 装的 CLI（typescript-language-server / tsserver / prettier
+;;     都装在 ~/.local/bin，GUI 启动的 Emacs 的 PATH 里常常没有它）---
+(let ((local-bin (expand-file-name "~/.local/bin")))
+  (when (file-directory-p local-bin)
+    (add-to-list 'exec-path local-bin)
+    (setenv "PATH" (concat local-bin path-separator (or (getenv "PATH") "")))))
+
 (marginalia-mode t)
 ;; Whenever you reconfigure a package, make sure to wrap your config in an
 ;; `after!' block, otherwise Doom's defaults may override your settings. E.g.
@@ -106,11 +113,27 @@
   (setq org-completion-use-ish t)  ; Fuzzy completion for tags/properties
   ;; Optional: Enable specific completions
   (setq org-use-property-inheritance t)
+  ;; imenu / consult-imenu 索引的标题深度，默认只有 2
+  (setq org-imenu-depth 6)
   (add-hook 'org-mode-hook
             (lambda ()
               (visual-line-mode 1)
               (adaptive-wrap-prefix-mode 1))))
 (add-hook 'org-mode-hook #'org-display-inline-images)
+
+;; --- org-sidebar：org 专用大纲侧栏（树视图）---
+(use-package! org-sidebar
+  :after org
+  :config
+  (setq org-sidebar-tree-side 'right              ; 侧栏放右边
+        ;; RET 直接跳回源 buffer；默认的 jump-indirect 会另开一个 indirect buffer
+        org-sidebar-tree-jump-fn #'org-sidebar-tree-jump-source)
+  ;; 侧栏默认可能占掉一半屏幕，打开后收窄到 36 列
+  (add-hook 'org-sidebar-window-after-display-hook
+            (lambda ()
+              (when (> (window-total-width) 36)
+                (window-resize (selected-window)
+                               (- 36 (window-total-width)) t)))))
 ;;
 ;; Set up super-save：空闲 / 窗口失焦 / 切换 buffer 时自动保存
 (use-package! super-save
@@ -212,6 +235,28 @@
   (add-hook 'c-mode-hook #'lsp-deferred)
   (add-hook 'c++-mode-hook #'lsp-deferred)
 
+  ;;;; JavaScript / TypeScript (ts-ls = typescript-language-server)
+  ;; 安装位置：~/.local/bin/typescript-language-server（npm i -g 装到这里）
+  ;; 注意必须搭配 typescript@5（TS 7 不再提供 tsserver.js，ts-ls 无法启动）。
+  (setq lsp-clients-typescript-tls-path
+        (or (executable-find "typescript-language-server")
+            (expand-file-name "~/.local/bin/typescript-language-server"))
+        lsp-clients-typescript-server-args '("--stdio")
+        ;; 项目里有 node_modules/typescript 就优先用项目自带的版本
+        lsp-clients-typescript-prefer-use-project-ts-server t
+        lsp-clients-typescript-disable-automatic-typing-acquisition t
+        ;; 补全与诊断相关的偏好
+        lsp-javascript-suggest-complete-function-calls t
+        lsp-typescript-suggest-complete-function-calls t
+        lsp-typescript-report-style-checks-as-warnings t
+        ;; lsp-mode 自带的 code lens 关掉（与上面的 lsp-lens-enable nil 保持一致）
+        lsp-javascript-references-code-lens-enabled nil
+        lsp-typescript-references-code-lens-enabled nil
+        lsp-typescript-implementations-code-lens-enabled nil)
+
+  ;; `:lang javascript +lsp` 已给 js-mode/js-ts-mode/typescript-mode/
+  ;; typescript-ts-mode/tsx-ts-mode 挂好 `lsp!'，此处不再重复加 hook。
+
 
   (after! lsp-ui
     (setq lsp-ui-doc-enable t           ; 启用文档悬浮
@@ -265,6 +310,9 @@
       "C-k" #'corfu-previous)
 
 (map! :leader
+      :desc "Toggle org tree sidebar" "t s" #'org-sidebar-tree-toggle)
+
+(map! :leader
       :desc "LSP Format" "c f" #'lsp-format-buffer
       :desc "LSP Rename" "c r" #'lsp-rename
       :desc "LSP Actions" "c a" #'lsp-execute-code-action)
@@ -282,11 +330,21 @@
         c-basic-offset 4))
 
 ;; Tree-sitter enhancements
-(after! treesitter
-  (setq treesit-language-source-alist
-        '((rust . ("https://github.com/tree-sitter/tree-sitter-rust"))
-          (c . ("https://github.com/tree-sitter/tree-sitter-c"))
-          (cpp . ("https://github.com/tree-sitter/tree-sitter-cpp")))))
+;; NOTE: 之前这里写的是 `(after! treesitter ...)`，但 Emacs 里并没有名为
+;;   `treesitter` 的 feature（内置包是 `treesit`），所以那段其实从没执行过；
+;;   而且用 `setq` 会把 Doom 自带的语法配方整表覆盖掉。改成 `treesit` +
+;;   只补缺（已有 Doom 配方就跳过）。
+(after! treesit
+  (dolist (recipe '((rust . ("https://github.com/tree-sitter/tree-sitter-rust"))
+                    (c . ("https://github.com/tree-sitter/tree-sitter-c"))
+                    (cpp . ("https://github.com/tree-sitter/tree-sitter-cpp"))
+                    (javascript . ("https://github.com/tree-sitter/tree-sitter-javascript"))
+                    (typescript . ("https://github.com/tree-sitter/tree-sitter-typescript"
+                                   nil "typescript/src"))
+                    (tsx . ("https://github.com/tree-sitter/tree-sitter-typescript"
+                            nil "tsx/src"))))
+    (unless (assq (car recipe) treesit-language-source-alist)
+      (add-to-list 'treesit-language-source-alist recipe))))
 
 ;; DAP (Debug Adapter Protocol) setup for future debugging
 (after! dap-mode
